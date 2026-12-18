@@ -1,0 +1,857 @@
+html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ポップヒーローズ：BEAT FRONTIER - 体験版</title>
+<style>
+  :root {
+    --bg: #080b16;
+    --panel: #13192e;
+    --hero: #00e5ff;
+    --noise: #ff2a85;
+    --gold: #ffcc00;
+    --text: #f0f4ff;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 0; background: #03050a; color: var(--text);
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh; overflow: hidden;
+  }
+  #app {
+    width: 100%; max-width: 480px; height: 100vh; max-height: 860px;
+    background: radial-gradient(circle at top, #172042 0%, #080b16 85%);
+    position: relative; display: flex; flex-direction: column;
+    border-left: 1px solid #242f54; border-right: 1px solid #242f54;
+    overflow: hidden;
+  }
+  .screen { display: none; flex-direction: column; height: 100%; padding: 12px; position: relative; }
+  .screen.active { display: flex; }
+
+  /* タイトル起動画面（title.png全画面） */
+  #screen-title {
+    padding: 0; cursor: pointer;
+    background: #080b16 url('title.png') center center / cover no-repeat;
+  }
+  .title-fallback {
+    position: absolute; inset: 0; z-index: 1;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    background: radial-gradient(circle, rgba(25,35,75,0.7) 0%, rgba(8,11,22,0.95) 100%);
+    pointer-events: none;
+  }
+  #screen-title.has-img .title-fallback { display: none; }
+  .tap-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 26%; z-index: 2;
+    background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 100%);
+    display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+    padding-bottom: 24px;
+  }
+  .tap-blink {
+    font-size: 16px; font-weight: 900; letter-spacing: 2px; color: #fff;
+    text-shadow: 0 0 12px var(--hero), 0 0 24px var(--noise);
+    animation: blink 1.4s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.4;transform:scale(0.97);} }
+
+  /* 共通ヘッダー */
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 8px; border-bottom: 1px solid #242f54; margin-bottom: 8px; z-index: 2;
+  }
+  .back-btn {
+    background: #1f2947; border: 1px solid #3c4d82; color: #fff;
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: bold; cursor: pointer;
+  }
+
+  /* モード選択画面 */
+  .mode-box { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 10px; }
+  .mode-card {
+    padding: 20px 16px; border-radius: 16px; border: 2px solid transparent;
+    color: #fff; text-align: left; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .mode-card:active { transform: scale(0.97); }
+  .mode-battle { background: linear-gradient(135deg, #1d2b53, #3a1c4a); border-color: var(--noise); }
+  .mode-rhythm { background: linear-gradient(135deg, #12344d, #1f2454); border-color: var(--hero); }
+  .mode-card h2 { margin: 0 0 6px; font-size: 19px; }
+  .mode-card p { margin: 0; font-size: 12px; color: #cbd5f5; line-height: 1.4; }
+
+  /* 編成画面 */
+  .faction-tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+  .f-tab {
+    flex: 1; padding: 10px; border-radius: 10px; border: 2px solid #2a3763;
+    background: #12182e; color: #8da2d8; font-weight: bold; font-size: 13px; cursor: pointer;
+  }
+  .f-tab.active.hero { border-color: var(--hero); color: #fff; background: rgba(0, 229, 255, 0.18); }
+  .f-tab.active.noise { border-color: var(--noise); color: #fff; background: rgba(255, 42, 133, 0.18); }
+
+  .roster-grid {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    overflow-y: auto; padding-right: 2px; margin-bottom: 8px;
+  }
+  .char-item {
+    background: var(--panel); border: 2px solid #28355e; border-radius: 10px;
+    padding: 8px; cursor: pointer; position: relative; transition: 0.15s;
+  }
+  .char-item.selected { border-color: var(--gold); background: #242116; box-shadow: 0 0 10px rgba(255,204,0,0.35); }
+  .char-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .char-ico { font-size: 22px; }
+  .char-nm { font-size: 11px; font-weight: bold; line-height: 1.2; }
+  .char-role { font-size: 10px; color: #9ab0e6; }
+  .char-ult { font-size: 9px; color: var(--gold); margin-top: 3px; }
+  .sel-badge {
+    position: absolute; top: 5px; right: 5px; background: var(--gold); color: #000;
+    font-size: 9px; font-weight: 900; padding: 1px 5px; border-radius: 8px;
+  }
+
+  .party-bar {
+    background: #0d1224; border: 1px solid #2e3d70; border-radius: 12px;
+    padding: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .party-slots { display: flex; gap: 6px; flex: 1; }
+  .p-slot {
+    flex: 1; background: #18203d; border: 1px dashed #465a99; border-radius: 8px;
+    padding: 4px; text-align: center; font-size: 10px; min-height: 44px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+  }
+  .p-slot.filled { border-style: solid; border-color: var(--hero); }
+  .go-battle-btn {
+    padding: 12px 14px; border: none; border-radius: 10px; font-weight: 900; font-size: 13px;
+    background: #2b3554; color: #6e7da8; cursor: not-allowed;
+  }
+  .go-battle-btn.ready {
+    background: linear-gradient(135deg, #ff2a85, #ff7b00); color: #fff; cursor: pointer;
+    box-shadow: 0 0 15px rgba(255, 42, 133, 0.5);
+  }
+
+  /* ==================== バトル画面（豪華デザイン） ==================== */
+  #screen-battle {
+    background:
+      linear-gradient(180deg, rgba(10,14,30,0.85) 0%, rgba(16,22,48,0.6) 45%, rgba(8,11,22,0.95) 100%),
+      repeating-linear-gradient(90deg, rgba(0,229,255,0.04) 0px, rgba(0,229,255,0.04) 1px, transparent 1px, transparent 40px),
+      repeating-linear-gradient(0deg, rgba(255,42,133,0.04) 0px, rgba(255,42,133,0.04) 1px, transparent 1px, transparent 40px);
+  }
+  .battle-stage-line {
+    height: 2px; width: 100%; margin: 4px 0;
+    background: linear-gradient(90deg, transparent, var(--hero), var(--noise), transparent);
+    box-shadow: 0 0 10px var(--hero);
+  }
+  .enemy-area, .ally-area { display: flex; justify-content: space-between; gap: 6px; z-index: 2; }
+  .unit-card {
+    flex: 1; background: linear-gradient(180deg, #1b2447 0%, #10162c 100%);
+    border: 2px solid #32447a; border-radius: 12px;
+    padding: 6px 4px; text-align: center; position: relative;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5); transition: transform 0.15s, border-color 0.2s;
+  }
+  .unit-card.enemy { background: linear-gradient(180deg, #331630 0%, #170c1c 100%); border-color: #5c264a; }
+  .unit-card.dead { opacity: 0.32; filter: grayscale(1); }
+  .unit-card.target {
+    border-color: var(--gold);
+    box-shadow: 0 0 16px rgba(255,204,0,0.65), inset 0 0 10px rgba(255,204,0,0.2);
+    transform: translateY(-2px);
+  }
+  .unit-card.hit-shake { animation: shake 0.3s; }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
+
+  .target-tag {
+    position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+    background: var(--gold); color: #000; font-size: 8px; font-weight: 900;
+    padding: 1px 6px; border-radius: 6px; letter-spacing: 0.5px;
+  }
+  .status-pills { display: flex; justify-content: center; gap: 2px; min-height: 13px; margin-bottom: 1px; }
+  .pill { font-size: 8px; padding: 0 4px; border-radius: 4px; font-weight: bold; }
+  .pill-shield { background: #0284c7; color: #fff; }
+  .pill-stun { background: #eab308; color: #000; }
+  .pill-buff { background: #16a34a; color: #fff; }
+  .pill-debuff { background: #dc2626; color: #fff; }
+
+  .unit-icon { font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.7)); }
+  .unit-name { font-size: 10px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hp-bar { width: 100%; height: 6px; background: #060912; border-radius: 4px; overflow: hidden; margin-top: 3px; border: 1px solid rgba(255,255,255,0.1); }
+  .hp-fill { height: 100%; background: linear-gradient(90deg, #00b4d8, #2ec4b6); transition: width 0.25s; }
+  .enemy .hp-fill { background: linear-gradient(90deg, #ff2a85, #ff6b35); }
+  .hp-text { font-size: 9px; color: #cbd5f5; margin-top: 2px; font-weight: bold; }
+  .gauge-dots { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #202a4a; border: 1px solid #3c4d82; }
+  .dot.on { background: var(--gold); border-color: #fff; box-shadow: 0 0 8px var(--gold); }
+
+  /* ダメージポップアップ */
+  .float-dmg {
+    position: absolute; top: 20%; left: 50%; transform: translateX(-50%);
+    font-size: 18px; font-weight: 900; pointer-events: none; z-index: 20;
+    text-shadow: 0 2px 6px #000, 0 0 10px rgba(0,0,0,0.9);
+    animation: floatUp 0.75s ease-out forwards;
+  }
+  @keyframes floatUp { 0%{opacity:1;transform:translate(-50%,0) scale(0.8);} 30%{transform:translate(-50%,-10px) scale(1.15);} 100%{opacity:0;transform:translate(-50%,-28px) scale(1);} }
+
+  /* 必殺技カットイン演出 */
+  .cutin-banner {
+    position: absolute; top: 42%; left: 0; right: 0; transform: translateY(-50%) scaleY(0);
+    background: linear-gradient(90deg, transparent, rgba(255,42,133,0.95), rgba(0,229,255,0.95), transparent);
+    padding: 14px 10px; text-align: center; z-index: 30; pointer-events: none;
+    border-top: 2px solid #fff; border-bottom: 2px solid #fff;
+    box-shadow: 0 0 30px rgba(0,229,255,0.8);
+    transition: transform 0.2s ease-out;
+  }
+  .cutin-banner.show { transform: translateY(-50%) scaleY(1); }
+  .cutin-sub { font-size: 11px; font-weight: bold; color: #fff; letter-spacing: 2px; }
+
+コードは注意してご使用ください。
+.cutin-main { font-size: 20px; font-weight: 900; color: #fff; text-shadow: 0 2px 8px #000; }
+.log-box {
+flex: 1; background: rgba(6, 9, 19, 0.85); border: 1px solid #2b3a6b;
+border-radius: 10px; padding: 6px 8px; margin: 5px 0;
+font-size: 11px; line-height: 1.4; overflow-y: auto; color: #dce6ff;
+box-shadow: inset 0 0 12px rgba(0,0,0,0.6);
+}
+.log-box p { margin: 2px 0; }
+.log-em { color: var(--hero); font-weight: bold; }
+.log-dmg { color: #ff6b6b; font-weight: bold; }
+.log-heal { color: #4ecdc4; font-weight: bold; }
+.ult-row { display: flex; gap: 6px; margin-bottom: 6px; z-index: 2; }
+.ult-btn {
+flex: 1; padding: 7px 4px; border: 1px solid #2e3b68; border-radius: 8px;
+background: #18203b; color: #6e7da8; font-size: 10px; font-weight: bold;
+}
+.ult-btn.ready {
+background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff; border-color: #fde047;
+box-shadow: 0 0 14px rgba(245, 158, 11, 0.7); cursor: pointer; animation: pulse 1.1s infinite;
+}
+@keyframes pulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.03);} }
+.hand-area { display: flex; gap: 5px; height: 102px; z-index: 2; }
+.skill-card {
+flex: 1; background: linear-gradient(180deg, #212e59 0%, #11172e 100%);
+border: 2px solid #43599c; border-radius: 10px; padding: 5px 3px;
+display: flex; flex-direction: column; justify-content: space-between;
+text-align: center; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+transition: transform 0.1s;
+}
+.skill-card:active { transform: translateY(-5px) scale(0.97); }
+.skill-card.star2 {
+background: linear-gradient(180deg, #163b5c 0%, #0d1d33 100%);
+border-color: var(--hero); box-shadow: 0 0 10px rgba(0,229,255,0.4);
+}
+.skill-card.star3 {
+background: linear-gradient(180deg, #4d3812 0%, #1f1606 100%);
+border-color: var(--gold); box-shadow: 0 0 14px rgba(255,204,0,0.6);
+}
+.card-star { font-size: 10px; color: var(--gold); font-weight: 900; letter-spacing: 1px; }
+.card-owner { font-size: 9px; color: #9ab0e6; font-weight: bold; }
+.card-title { font-size: 10px; font-weight: 900; line-height: 1.15; color: #fff; }
+.card-desc { font-size: 8px; color: #cbd5f5; background: rgba(0,0,0,0.35); border-radius: 4px; padding: 1px 2px; }
+/* 音ゲー画面 */
+.rhythm-hud {
+display: flex; justify-content: space-between; align-items: center;
+background: var(--panel); padding: 8px 12px; border-radius: 10px; margin-bottom: 8px;
+}
+.song-select { display: flex; gap: 6px; margin-bottom: 8px; }
+.song-btn {
+flex: 1; padding: 8px 4px; border-radius: 8px; border: 1px solid #3c4c80;
+background: #18203b; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer;
+}
+.song-btn.active { background: var(--noise); border-color: #ff7ab8; }
+.lane-container {
+flex: 1; position: relative; background: #070a14; border: 2px solid #2b3866;
+border-radius: 12px; display: flex; overflow: hidden;
+}
+.lane { flex: 1; border-right: 1px solid rgba(255,255,255,0.08); position: relative; }
+.lane:last-child { border-right: none; }
+.judge-line {
+position: absolute; bottom: 68px; left: 0; right: 0; height: 4px;
+background: linear-gradient(90deg, var(--hero), var(--noise));
+box-shadow: 0 0 12px var(--hero); z-index: 2;
+}
+.judge-text {
+position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%);
+font-size: 26px; font-weight: 900; pointer-events: none; z-index: 5;
+text-shadow: 0 0 10px #000; opacity: 0; transition: opacity 0.15s;
+}
+.note {
+position: absolute; left: 10%; width: 80%; height: 18px; border-radius: 6px;
+background: linear-gradient(90deg, #00e5ff, #72efdd);
+box-shadow: 0 0 10px rgba(0,229,255,0.8); z-index: 3;
+}
+.lane:nth-child(2) .note, .lane:nth-child(3) .note {
+background: linear-gradient(90deg, #ff2a85, #ff758f);
+box-shadow: 0 0 10px rgba(255,42,133,0.8);
+}
+.tap-pads {
+position: absolute; bottom: 0; left: 0; right: 0; height: 68px;
+display: flex; z-index: 4; background: rgba(15, 21, 42, 0.95);
+}
+.pad {
+flex: 1; border-right: 1px solid #2b3866; display: flex; justify-content: center; align-items: center;
+font-weight: bold; font-size: 13px; color: #8da2d8; cursor: pointer;
+}
+.pad:last-child { border-right: none; }
+.pad.hit { background: rgba(0, 229, 255, 0.35); color: #fff; }
+
+
+
+♪ ポップヒーローズ ♪
+BEAT FRONTIER
+(title.png を同じ場所に置くとキービジュアルが表示されます)
+
+
+▶ TAP TO START ◀
+原作：たけまぐろ『ポップヒーローズ』
+
+◀ タイトルへ
+MODE SELECT
+
+
+
+⚔️ 3対3 コマンドバトル
+初期UR（ヒーロー7体・ノイズ7体）から3人を選んで編成！
+同じスキル札が隣り合うと自動で★1→★3へランクアップ！
+🎵 BEAT LIVE SESSION
+4レーンリズムアクション！
+季節イベ限定ソング「真夏の太陽メロディ」ほか全3曲収録！
+◀ モード選択
+初期UR 陣営選択＆3人編成
+
+
+🛡️ ヒーロー陣営 (7体)
+🎼 ノイズ陣営 (7体)
+
+
+
+
+出撃！
+
+SPECIAL MELODY
+SOLAR OVERDRIVE!
+
+
+◀ 編成へ戻る
+TURN 1 / 行動残り 3
+
+
+
+
+
+
+
+◀ モード選択
+BEAT LIVE SESSION
+
+
+♪ ファーストビート
+☀️ 真夏の太陽メロディ
+🌸 未来予知の五線譜
+
+
+SCORE
+000000
+COMBO
+0
+▶ START
+
+
+
+
+PERFECT!
+
+BEAT
+ROCK
+EDM
+POP
+
+
+const bgCheck = new Image();
+bgCheck.onload = () => document.getElementById('screen-title').classList.add('has-img');
+bgCheck.src = 'title.png';
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, type='sine', duration=0.12, vol=0.15) {
+if (audioCtx.state === 'suspended') audioCtx.resume();
+const osc = audioCtx.createOscillator();
+const gain = audioCtx.createGain();
+osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+osc.connect(gain); gain.connect(audioCtx.destination);
+osc.start(); osc.stop(audioCtx.currentTime + duration);
+}
+function showScreen(id) {
+document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+}
+function enterMenu() {
+playTone(587, 'triangle', 0.15, 0.2);
+setTimeout(() => playTone(880, 'triangle', 0.25, 0.2), 90);
+showScreen('screen-menu');
+}
+/* ==================== 初期UR 14体マスターデータ ==================== */
+const CHAR_DB = {
+hero: [
+{ id: 'h01', no: 'No.01', name: '音羽ミオ', icon: '🎤', role: '全体攻撃＆ゲージ加速', hp: 1050, at: 1.22,
+s1: { name: 'ビート・パルス', type: 'atk', power: 250, desc: '単体強撃' },
+s2: { name: 'ライブ・アンセム', type: 'aoe_buff', power: 185, desc: '全体+味方ATUP' },
+ultName: 'FIRST BEAT：POP HERO！', ultType: 'aoe_big', ultPower: 660 },
+{ id: 'h02', no: 'No.02', name: 'ビート', icon: '🤖', role: '全体シールド＆鉄壁守護', hp: 1250, at: 1.00,
+s1: { name: 'アシスト・ショック', type: 'atk', power: 210, desc: '単体+敵AT↓' },
+s2: { name: '僕が守る！', type: 'shield_heal', power: 260, desc: '全体盾&回復' },
+ultName: 'ABSOLUTE GUARD：CORE LINK', ultType: 'shield_ult', ultPower: 450 },
+{ id: 'h03', no: 'No.03', name: 'セレスティア', icon: '⚔️', role: '対ノイズ特攻＆バフ消去', hp: 1100, at: 1.32,
+s1: { name: 'セイクリッド・レイ', type: 'dispel_atk', power: 280, desc: '単体+バフ盾消去' },
+s2: { name: 'ホーリー・オーラ', type: 'aoe', power: 195, desc: '全体光撃' },
+ultName: 'LIGHT NEVER FADES！', ultType: 'single_big', ultPower: 940 },
+{ id: 'h04', no: 'No.04', name: 'クロノス', icon: '⏳', role: '時間拘束＆全体加速', hp: 1120, at: 1.24,
+s1: { name: 'クロノ・バインド', type: 'stun_atk', power: 240, desc: '単体+確率気絶' },
+s2: { name: 'タイム・アクセラ', type: 'gauge_aoe', power: 180, desc: '全体+味方ゲージ' },
+ultName: 'ZERO HOUR：TIME STOP', ultType: 'aoe_stun', ultPower: 580 },
+{ id: 'h05', no: 'No.05', name: 'ギガント', icon: '🛡️', role: '超耐久タンク＆全体弱体', hp: 1350, at: 1.05,
+s1: { name: 'タイタン・クラッシュ', type: 'atk', power: 235, desc: '単体+敵AT↓' },
+s2: { name: 'アイアン・フォート', type: 'shield_heal', power: 240, desc: '全体高耐久盾' },
+ultName: 'REBEL GIANT：FORTRESS', ultType: 'shield_ult', ultPower: 500 },
+{ id: 'h07', no: 'No.07', name: 'ブレイズ・ハウル', icon: '🐺', role: '炎狼の爆炎高火力', hp: 1020, at: 1.38,
+s1: { name: 'フレイム・ファング', type: 'atk', power: 295, desc: '単体炎上強撃' },
+s2: { name: 'ハウリング・バースト', type: 'aoe_buff', power: 195, desc: '全体+自己強化' },
+ultName: 'INFERNO WOLF：IGNITION', ultType: 'aoe_big', ultPower: 720 },
+{ id: 'h08', no: 'No.08', name: 'サイレント・レイ', icon: '🗡️', role: '神速の単体貫通暗殺', hp: 1080, at: 1.36,
+s1: { name: 'サイレント・エッジ', type: 'atk', power: 290, desc: '単体貫通斬撃' },
+s2: { name: 'シャドウ・ステップ', type: 'gauge_atk', power: 245, desc: '単体+ゲージ加速' },
+ultName: 'SILENT BLADE：EXECUTION', ultType: 'single_big', ultPower: 980 }
+],
+noise: [
+{ id: 'n15', no: 'No.15', name: 'ディストーション', icon: '🎸', role: '歪曲交響曲・超高火力', hp: 1120, at: 1.38,
+s1: { name: '歪みの不協和音', type: 'atk', power: 295, desc: '単体歪曲強撃' },
+s2: { name: 'カオス・リバーブ', type: 'aoe', power: 205, desc: '全体重撃' },
+ultName: 'DISTORTION SYMPHONY', ultType: 'aoe_big', ultPower: 710 },
+{ id: 'n16', no: 'No.16', name: 'サイレンス', icon: '🔇', role: '沈黙領域・妨害特化', hp: 1150, at: 1.08,
+s1: { name: 'ミュート・ノイズ', type: 'stun_atk', power: 230, desc: '単体+沈黙拘束' },
+s2: { name: '無音の圧力', type: 'dispel_aoe', power: 185, desc: '全体+バフ消去' },
+ultName: 'SILENCE DOMAIN：MUTE', ultType: 'aoe_stun', ultPower: 550 },
+{ id: 'n17', no: 'No.17', name: 'デットエコー', icon: '👻', role: '死者の声・呪い吸収', hp: 1100, at: 1.24,
+s1: { name: 'カース・エコー', type: 'atk', power: 260, desc: '単体呪詛撃' },
+s2: { name: 'ソウル・ドレイン', type: 'shield_heal', power: 235, desc: 'ノイズ全体回復' },
+ultName: 'DEAD ECHO：REQUIEM', ultType: 'single_big', ultPower: 910 },
+{ id: 'n18', no: 'No.18', name: 'ハウリング', icon: '🔊', role: '盾破壊＆重振動アタッカー', hp: 1200, at: 1.28,
+s1: { name: 'ソニック・ブレイク', type: 'dispel_atk', power: 270, desc: '単体+盾バフ破壊' },
+s2: { name: 'メガ・バイブレーション', type: 'aoe', power: 200, desc: '全体振動波' },
+ultName: 'VIBRATION DESTROYER', ultType: 'aoe_big', ultPower: 690 },
+{ id: 'n19', no: 'No.19', name: 'レゾナンス', icon: '🎹', role: '共鳴強化＆拡散攻撃', hp: 1120, at: 1.30,
+s1: { name: 'レゾナンス・コード', type: 'gauge_atk', power: 255, desc: '単体+ゲージ加速' },
+s2: { name: '共鳴オーバーロード', type: 'aoe_buff', power: 195, desc: '全体+ノイズAT↑' },
+ultName: 'RESONANCE：FULL AMPLIFY', ultType: 'rankup_aoe', ultPower: 620 },
+{ id: 'n22', no: 'No.22', name: 'ディザスター', icon: '🌪️', role: '災害級貫通＆気絶', hp: 1100, at: 1.36,
+s1: { name: 'カタストロフィ・レイ', type: 'atk', power: 295, desc: '単体貫通強撃' },
+s2: { name: 'ディザスター・ウェイブ', type: 'stun_atk', power: 240, desc: '単体+確率気絶' },
+ultName: 'HEAR THIS SOUND：DISASTER', ultType: 'single_big', ultPower: 960 },
+{ id: 'n24', no: 'No.24', name: '零音', icon: '🌑', role: '虚無障壁＆全消去', hp: 1180, at: 1.25,
+s1: { name: 'ゼロ・イレイザー', type: 'dispel_atk', power: 265, desc: '単体+バフ盾全消去' },
+s2: { name: '虚無の障壁', type: 'shield_heal', power: 250, desc: 'ノイズ全体盾&回復' },
+ultName: 'ERASE THIS WORLD：ZERO', ultType: 'aoe_big', ultPower: 730 }
+]
+};
+/* ==================== チーム編成ロジック ==================== */
+let currentFaction = 'hero';
+let selectedIds = ['h01', 'h02', 'h03'];
+function openTeamSelect() {
+showScreen('screen-select');
+renderRoster();
+}
+function switchFaction(fac) {
+if (currentFaction === fac) return;
+currentFaction = fac;
+selectedIds = [];
+document.getElementById('tab-hero').classList.toggle('active', fac === 'hero');
+document.getElementById('tab-noise').classList.toggle('active', fac === 'noise');
+renderRoster();
+}
+function toggleChar(id) {
+const idx = selectedIds.indexOf(id);
+if (idx !== -1) {
+selectedIds.splice(idx, 1);
+playTone(330, 'sine', 0.08);
+} else {
+if (selectedIds.length >= 3) return;
+selectedIds.push(id);
+playTone(587, 'triangle', 0.1);
+}
+renderRoster();
+}
+function renderRoster() {
+const list = CHAR_DB[currentFaction];
+document.getElementById('roster-grid').innerHTML = list.map(c => {
+const order = selectedIds.indexOf(c.id);
+return <div class="char-item ${order !== -1 ? 'selected' : ''}" onclick="toggleChar('${c.id}')"> ${order !== -1 ?前衛${order+1}: ''} <div class="char-top"> <div class="char-ico">${c.icon}</div> <div> <div class="char-nm"><small style="color:#8da2d8;">${c.no}</small> ${c.name}</div> <div class="char-role">${c.role}</div> </div> </div> <div class="char-ult">★必殺: ${c.ultName}</div> </div>;
+}).join('');
+document.getElementById('party-slots').innerHTML = [0, 1, 2].map(i => {
+const cid = selectedIds[i];
+const c = list.find(x => x.id === cid);
+if (c) return <div class="p-slot filled"><span style="font-size:16px;">${c.icon}</span><b>${c.name}</b></div>;
+return <div class="p-slot">枠${i+1}<br>未選択</div>;
+}).join('');
+const btn = document.getElementById('go-battle-btn');
+if (selectedIds.length === 3) {
+btn.classList.add('ready'); btn.innerText = '出撃！';
+} else {
+btn.classList.remove('ready'); btn.innerText = あと${3 - selectedIds.length}人;
+}
+}
+/* ==================== バトルシステム ==================== */
+let allies = [], enemies = [], hand = [], actionsLeft = 3, turn = 1, targetIdx = 0;
+function startBattle() {
+if (selectedIds.length < 3) return;
+showScreen('screen-battle');
+const allyPool = CHAR_DB[currentFaction];
+allies = selectedIds.map(id => {
+const base = allyPool.find(c => c.id === id);
+return { ...base, maxHp: base.hp, shield: 0, stun: 0, atBuff: 0, gauge: 1 };
+});
+const enemyFaction = currentFaction === 'hero' ? 'noise' : 'hero';
+const shuffled = [...CHAR_DB[enemyFaction]].sort(() => Math.random() - 0.5).slice(0, 3);
+enemies = shuffled.map(e => ({
+name: e.name, icon: e.icon,
+hp: Math.floor(e.hp * 1.4), maxHp: Math.floor(e.hp * 1.4),
+at: Math.floor(130 * e.at), shield: 0, stun: 0, atDown: 0
+}));
+turn = 1; actionsLeft = 3; targetIdx = 0; hand = [];
+const enemyLabel = currentFaction === 'hero' ? 'ノイズ陣営（初期UR）' : 'ヒーロー陣営（初期UR）';
+document.getElementById('battle-log').innerHTML = <p class="log-em">▶ ${enemyLabel}の3体が立ちはだかった！</p><p>同じスキル札が隣り合うと自動で★1→★3に合成されるぞ！</p>;
+refillHand();
+renderBattle();
+}
+function refillHand() {
+while (hand.length < 5) {
+const aliveIds = allies.map((a, i) => a.hp > 0 ? i : -1).filter(i => i !== -1);
+if (aliveIds.length === 0) break;
+const ownerIdx = aliveIds[Math.floor(Math.random() * aliveIds.length)];
+const u = allies[ownerIdx];
+const sk = Math.random() < 0.5 ? u.s1 : u.s2;
+hand.push({ owner: ownerIdx, ...sk, star: 1 });
+}
+mergeCards();
+}
+function mergeCards() {
+let merged = true;
+while (merged) {
+merged = false;
+for (let i = 0; i < hand.length - 1; i++) {
+if (hand[i].name === hand[i+1].name && hand[i].star === hand[i+1].star && hand[i].star < 3) {
+hand[i].star += 1;
+hand.splice(i + 1, 1);
+log(<span class="log-em">✨ 手札合成！『${hand[i].name}』が ★${hand[i].star} にランクアップ！</span>);
+playTone(660, 'triangle', 0.14);
+merged = true;
+break;
+}
+}
+}
+}
+function showFloatText(isEnemy, idx, text, color) {
+const container = document.getElementById(isEnemy ? 'enemy-area' : 'ally-area');
+const card = container.children[idx];
+if (!card) return;
+if (color === '#ff4d6d') {
+card.classList.remove('hit-shake');
+void card.offsetWidth;
+card.classList.add('hit-shake');
+}
+const el = document.createElement('div');
+el.className = 'float-dmg';
+el.style.color = color;
+el.innerText = text;
+card.appendChild(el);
+setTimeout(() => el.remove(), 750);
+}
+function showCutin(ownerName, ultName) {
+const banner = document.getElementById('cutin-banner');
+document.getElementById('cutin-sub').innerText = ${ownerName} - SPECIAL MELODY;
+document.getElementById('cutin-main').innerText = ultName;
+banner.classList.add('show');
+setTimeout(() => banner.classList.remove('show'), 950);
+}
+function dealDamageToEnemy(idx, rawDmg) {
+const e = enemies[idx];
+if (!e || e.hp <= 0) return 0;
+let dmg = rawDmg;
+if (e.shield > 0) {
+const absorbed = Math.min(e.shield, dmg);
+e.shield -= absorbed;
+dmg -= absorbed;
+}
+e.hp = Math.max(0, e.hp - dmg);
+showFloatText(true, idx, dmg > 0 ? -${dmg} : 'BLOCK', dmg > 0 ? '#ff4d6d' : '#38bdf8');
+return dmg;
+}
+function log(html) {
+const box = document.getElementById('battle-log');
+box.innerHTML += <p>${html}</p>;
+box.scrollTop = box.scrollHeight;
+}
+function selectTarget(idx) {
+if (enemies[idx].hp > 0) { targetIdx = idx; renderBattle(); }
+}
+function useCard(idx) {
+if (actionsLeft <= 0) return;
+const card = hand[idx];
+const user = allies[card.owner];
+if (!user || user.hp <= 0) {
+hand.splice(idx, 1); refillHand(); renderBattle(); return;
+}
+hand.splice(idx, 1);
+const mult = card.star === 1 ? 1.0 : card.star === 2 ? 1.6 : 2.4;
+const atkMult = user.at + user.atBuff;
+user.gauge = Math.min(3, user.gauge + 1);
+playTone(440 + card.star * 120, 'sawtooth', 0.12);
+if (card.type === 'atk' || card.type === 'dispel_atk' || card.type === 'stun_atk' || card.type === 'gauge_atk') {
+if (card.type === 'dispel_atk') enemies[targetIdx].shield = 0;
+const dmg = dealDamageToEnemy(targetIdx, Math.floor(card.power * mult * atkMult));
+log(${user.name}の【★${card.star} ${card.name}】！ ${enemies[targetIdx].name}に <span class="log-dmg">${dmg}</span> ダメージ！);
+if (card.type === 'dispel_atk') log(<span class="log-em">対象のシールド・強化を消去！</span>);
+if (card.type === 'stun_atk' && Math.random() < 0.65) {
+enemies[targetIdx].stun = 1;
+log(<span class="log-em">⚡ ${enemies[targetIdx].name}を拘束（1T行動不能）！</span>);
+}
+if (card.type === 'gauge_atk') {
+allies.forEach(a => { if(a.hp>0) a.gauge = Math.min(3, a.gauge+1); });
+log(<span class="log-em">味方全体の必殺ゲージが加速！</span>);
+}
+} else if (card.type === 'aoe' || card.type === 'aoe_buff' || card.type === 'dispel_aoe' || card.type === 'gauge_aoe') {
+enemies.forEach((e, i) => {
+if (e.hp > 0) {
+if (card.type === 'dispel_aoe') e.shield = 0;
+dealDamageToEnemy(i, Math.floor(card.power * mult * atkMult));
+}
+});
+log(${user.name}の【★${card.star} ${card.name}】！ 敵全体に波動ダメージ！);
+if (card.type === 'aoe_buff') {
+allies.forEach(a => { if(a.hp>0) a.atBuff = Math.min(0.6, a.atBuff + 0.15); });
+log(<span class="log-em">味方全体の攻撃力がUP！</span>);
+}
+if (card.type === 'gauge_aoe') {
+allies.forEach(a => { if(a.hp>0) a.gauge = Math.min(3, a.gauge+1); });
+log(<span class="log-em">味方全体の必殺ゲージ+1！</span>);
+}
+} else if (card.type === 'shield_heal') {
+const val = Math.floor(card.power * mult);
+allies.forEach((a, i) => {
+if (a.hp > 0) {
+a.hp = Math.min(a.maxHp, a.hp + Math.floor(val * 0.7));
+a.shield += Math.floor(val * 0.8);
+showFloatText(false, i, +${Math.floor(val*0.7)} / 盾, '#4ecdc4');
+}
+});
+log(${user.name}の【★${card.star} ${card.name}】！ 味方全体に <span class="log-heal">HP回復＆DFシールド</span> 展開！);
+}
+mergeCards();
+actionsLeft--;
+fixTarget();
+if (checkWinLose()) return;
+if (actionsLeft <= 0) setTimeout(enemyTurn, 550);
+renderBattle();
+}
+function useUlt(idx) {
+const user = allies[idx];
+if (user.hp <= 0 || user.gauge < 3) return;
+user.gauge = 0;
+const atkMult = user.at + user.atBuff;
+playTone(880, 'square', 0.25, 0.2);
+showCutin(user.name, user.ultName);
+if (user.ultType === 'aoe_big') {
+const dmg = Math.floor(user.ultPower * atkMult);
+enemies.forEach((e, i) => { if(e.hp>0) dealDamageToEnemy(i, dmg); });
+log(<span class="log-em">🔥 必殺技『${user.ultName}』！ 敵全体に ${dmg} の超ダメージ！</span>);
+} else if (user.ultType === 'single_big') {
+const dmg = Math.floor(user.ultPower * atkMult);
+enemies[targetIdx].shield = 0;
+dealDamageToEnemy(targetIdx, dmg);
+log(<span class="log-em">⚡ 必殺技『${user.ultName}』！ ${enemies[targetIdx].name}に ${dmg} の一撃！</span>);
+} else if (user.ultType === 'shield_ult') {
+allies.forEach((a, i) => {
+if (a.hp > 0) {
+a.hp = Math.min(a.maxHp, a.hp + user.ultPower);
+a.shield += user.ultPower;
+showFloatText(false, i, +${user.ultPower} / 超盾, '#38bdf8');
+}
+});
+log(<span class="log-heal">🛡️ 必殺技『${user.ultName}』！ 味方全体に大回復＆超耐久シールド展開！</span>);
+} else if (user.ultType === 'aoe_stun') {
+const dmg = Math.floor(user.ultPower * atkMult);
+enemies.forEach((e, i) => {
+if (e.hp > 0) { dealDamageToEnemy(i, dmg); e.stun = 1; }
+});
+log(<span class="log-em">⏳ 必殺技『${user.ultName}』！ 敵全体に ${dmg} ダメージ＆1T拘束！</span>);
+} else if (user.ultType === 'rankup_aoe') {
+const dmg = Math.floor(user.ultPower * atkMult);
+enemies.forEach((e, i) => { if(e.hp>0) dealDamageToEnemy(i, dmg); });
+hand.forEach(c => c.star = Math.min(3, c.star + 1));
+log(<span class="log-em">✨ 必殺技『${user.ultName}』！ 敵全体に ${dmg} ダメージ＆全手札ランクUP！</span>);
+}
+fixTarget();
+checkWinLose();
+renderBattle();
+}
+function enemyTurn() {
+log(<span style="color:#ff8fa3;">--- 相手陣営のターン ---</span>);
+enemies.forEach(e => {
+if (e.hp <= 0) return;
+if (e.stun > 0) {
+e.stun = 0;
+log(<span style="color:#fde047;">${e.name}は拘束されていて動けない！</span>);
+return;
+}
+const aliveIndices = allies.map((a, i) => a.hp > 0 ? i : -1).filter(i => i !== -1);
+if (aliveIndices.length === 0) return;
+const tIdx = aliveIndices[Math.floor(Math.random() * aliveIndices.length)];
+const target = allies[tIdx];
+let dmg = e.at + Math.floor(Math.random() * 45);
+if (target.shield > 0) {
+const abs = Math.min(target.shield, dmg);
+target.shield -= abs;
+dmg -= abs;
+}
+target.hp = Math.max(0, target.hp - dmg);
+showFloatText(false, tIdx, dmg > 0 ? -${dmg} : 'GUARD', dmg > 0 ? '#ff4d6d' : '#38bdf8');
+log(${e.name}の攻撃！ ${target.name}に <span class="log-dmg">${dmg}</span> ダメージ！);
+});
+playTone(180, 'sawtooth', 0.2);
+if (checkWinLose()) return;
+turn++;
+actionsLeft = 3;
+refillHand();
+renderBattle();
+}
+function fixTarget() {
+if (enemies[targetIdx].hp <= 0) {
+const next = enemies.findIndex(e => e.hp > 0);
+if (next !== -1) targetIdx = next;
+}
+}
+function checkWinLose() {
+if (enemies.every(e => e.hp <= 0)) {
+log(<span class="log-em">🎉 VICTORY！見事バトルに勝利した！</span>);
+renderBattle(); return true;
+}
+if (allies.every(a => a.hp <= 0)) {
+log(<span class="log-dmg">💀 DEFEAT… パーティが全滅してしまった…</span>);
+renderBattle(); return true;
+}
+return false;
+}
+function renderBattle() {
+document.getElementById('turn-label').innerText = TURN ${turn} / 行動残り ${actionsLeft};
+document.getElementById('enemy-area').innerHTML = enemies.map((e, i) => <div class="unit-card enemy ${e.hp<=0?'dead':''} ${i===targetIdx?'target':''}" onclick="selectTarget(${i})"> ${i===targetIdx && e.hp>0 ? '<div class="target-tag">TARGET</div>' : ''} <div class="status-pills"> ${e.shield>0 ?盾${e.shield}: ''} ${e.stun>0 ?拘束: ''} </div> <div class="unit-icon">${e.icon}</div> <div class="unit-name">${e.name}</div> <div class="hp-bar"><div class="hp-fill" style="width:${(e.hp/e.maxHp)*100}%"></div></div> <div class="hp-text">${e.hp}/${e.maxHp}</div> </div>).join('');
+document.getElementById('ally-area').innerHTML = allies.map(a => <div class="unit-card ${a.hp<=0?'dead':''}"> <div class="status-pills"> ${a.shield>0 ?盾${a.shield}: ''} ${a.atBuff>0 ?AT↑: ''} </div> <div class="unit-icon">${a.icon}</div> <div class="unit-name">${a.name}</div> <div class="hp-bar"><div class="hp-fill" style="width:${(a.hp/a.maxHp)*100}%"></div></div> <div class="hp-text">${a.hp}/${a.maxHp}</div> <div class="gauge-dots"> <div class="dot ${a.gauge>=1?'on':''}"></div> <div class="dot ${a.gauge>=2?'on':''}"></div> <div class="dot ${a.gauge>=3?'on':''}"></div> </div> </div>).join('');
+document.getElementById('ult-row').innerHTML = allies.map((a, i) => <button class="ult-btn ${a.gauge>=3 && a.hp>0 ? 'ready' : ''}" onclick="useUlt(${i})"> ${a.gauge>=3 ? '★必殺発動！' : a.name} </button>).join('');
+document.getElementById('hand-area').innerHTML = hand.map((c, i) => <div class="skill-card star${c.star}" onclick="useCard(${i})"> <div class="card-star">${'★'.repeat(c.star)}</div> <div class="card-owner">${allies[c.owner]?.name}</div> <div class="card-title">${c.name}</div> <div class="card-desc">${c.desc}</div> </div>).join('');
+}
+/* ==================== 音ゲーシステム ==================== */
+const SONGS = [
+{ name: 'ファーストビート', bpm: 135, scale: [523, 587, 659, 784] },
+{ name: '真夏の太陽メロディ', bpm: 155, scale: [587, 659, 784, 880] },
+{ name: '未来予知の五線譜', bpm: 120, scale: [440, 523, 659, 784] }
+];
+let currentSong = 0, isPlaying = false, rScore = 0, rCombo = 0;
+let notes = [], spawnTimer = null, animFrame = null, lastTime = 0;
+function openRhythm() {
+showScreen('screen-rhythm');
+stopRhythm();
+}
+function selectSong(idx, btn) {
+stopRhythm();
+currentSong = idx;
+document.querySelectorAll('.song-btn').forEach(b => b.classList.remove('active'));
+btn.classList.add('active');
+}
+function togglePlay() {
+if (isPlaying) stopRhythm();
+else startRhythm();
+}
+function startRhythm() {
+isPlaying = true;
+rScore = 0; rCombo = 0; notes = [];
+updateRhythmHUD();
+document.getElementById('r-start-btn').innerText = '■ STOP';
+const interval = (60 / SONGS[currentSong].bpm) * 1000;
+spawnTimer = setInterval(() => {
+const lane = Math.floor(Math.random() * 4);
+const el = document.createElement('div');
+el.className = 'note'; el.style.top = '-20px';
+document.querySelectorAll('.lane')[lane].appendChild(el);
+notes.push({ lane, y: -20, el });
+if (Math.random() < 0.25) {
+const lane2 = (lane + 2) % 4;
+const el2 = document.createElement('div');
+el2.className = 'note'; el2.style.top = '-20px';
+document.querySelectorAll('.lane')[lane2].appendChild(el2);
+notes.push({ lane: lane2, y: -20, el: el2 });
+}
+}, interval);
+lastTime = performance.now();
+animFrame = requestAnimationFrame(updateNotes);
+}
+function stopRhythm() {
+isPlaying = false;
+clearInterval(spawnTimer);
+cancelAnimationFrame(animFrame);
+notes.forEach(n => n.el.remove());
+notes = [];
+document.getElementById('r-start-btn').innerText = '▶ START';
+}
+function updateNotes(now) {
+if (!isPlaying) return;
+const dt = (now - lastTime) / 1000;
+lastTime = now;
+const containerH = document.getElementById('lane-container').clientHeight;
+const judgeY = containerH - 76;
+const speed = 260 + currentSong * 45;
+for (let i = notes.length - 1; i >= 0; i--) {
+const n = notes[i];
+n.y += speed * dt;
+n.el.style.top = n.y + 'px';
+if (n.y > judgeY + 55) {
+n.el.remove();
+notes.splice(i, 1);
+rCombo = 0;
+showJudge('MISS', '#ff4d6d');
+updateRhythmHUD();
+}
+}
+animFrame = requestAnimationFrame(updateNotes);
+}
+function tapLane(lane, e) {
+if (e) e.preventDefault();
+const pad = document.querySelectorAll('.pad')[lane];
+pad.classList.add('hit');
+setTimeout(() => pad.classList.remove('hit'), 100);
+playTone(SONGS[currentSong].scale[lane], 'triangle', 0.1, 0.15);
+if (!isPlaying) return;
+const containerH = document.getElementById('lane-container').clientHeight;
+const judgeY = containerH - 76;
+let bestIdx = -1, bestDist = 999;
+notes.forEach((n, i) => {
+if (n.lane === lane) {
+const dist = Math.abs(n.y - judgeY);
+if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+}
+});
+if (bestIdx !== -1 && bestDist <= 60) {
+notes[bestIdx].el.remove();
+notes.splice(bestIdx, 1);
+rCombo++;
+if (bestDist <= 25) {
+rScore += 1000 + rCombo * 20;
+showJudge('PERFECT!!', '#00e5ff');
+} else {
+rScore += 500 + rCombo * 10;
+showJudge('GREAT!', '#ffcc00');
+}
+updateRhythmHUD();
+}
+}
+function showJudge(text, color) {
+const el = document.getElementById('judge-text');
+el.innerText = text; el.style.color = color; el.style.opacity = 1;
+clearTimeout(el._t);
+el._t = setTimeout(() => { el.style.opacity = 0; }, 280);
+}
+function updateRhythmHUD() {
+document.getElementById('r-score').innerText = String(rScore).padStart(6, '0');
+document.getElementById('r-combo').innerText = rCombo;
+}
+
